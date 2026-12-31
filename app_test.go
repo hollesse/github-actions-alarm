@@ -206,7 +206,7 @@ func TestAlarms(t *testing.T) {
 	}
 	// Linux and macOS of a day add up to an outlier; it jumps over the 50 % level
 	jump := []UsageItem{u("2026-01-02", "a", 5), u("2026-01-11", "b", .6), item("2026-01-11", "b", "macOS", 3.5, 1)}
-	if got := run(now.Add(2*time.Hour), jump...); got != "2026-01|level|75 2026-01-11|outlier|b" {
+	if got := run(now.Add(2*time.Hour), jump...); got != "2026-01|level|75 2026-01-11|outlier" {
 		t.Fatalf("jump: %q", got)
 	}
 	if _, ok := sent["2026-01|level|50"]; !ok {
@@ -361,5 +361,18 @@ func TestChart(t *testing.T) {
 	}
 	if NewChart(Summary{Month: "2026-01", Included: 10}, now) != nil {
 		t.Fatal("empty month has a chart")
+	}
+}
+
+// The included usage is shared, so small amounts of many repositories add up.
+func TestOutlierAddsUpRepositories(t *testing.T) {
+	now := time.Date(2026, 1, 11, 20, 0, 0, 0, time.UTC)
+	day := "2026-01-11"
+	st := &State{Months: map[string][]UsageItem{"2026-01": {
+		item(day, "a", "Linux", .3, 1), item(day, "b", "Linux", .4, 1), item(day, "b", "macOS", .1, 1),
+		item(day, "c", "Linux", .1, 1), item(day, "d", "Linux", .2, 1), item("2026-01-09", "a", "Linux", 2, 1)}}}
+	out, _ := Alarms(Summarize("2026-01", st, nil, 12, now), nil, 1, now)
+	if len(out) != 1 || !strings.HasPrefix(out[0].Text, "$1.10 used on 2026-01-11") || !strings.HasSuffix(out[0].Text, "Most of it: b $0.50, a $0.30, d $0.20.") {
+		t.Fatalf("%+v", out)
 	}
 }

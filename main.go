@@ -32,7 +32,7 @@ type App struct {
 	counted  map[string]float64 // see parseCounted
 	loc      *time.Location
 	push     *Pushover
-	outlier  float64 // US dollars of one repository on one day
+	outlier  float64 // US dollars of all repositories on one day
 	tmpl     *template.Template
 
 	mu        sync.Mutex

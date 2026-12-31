@@ -8,7 +8,7 @@ It warns you through [Pushover](https://pushover.net) before private repositorie
   Pushover repeats this message every 5 minutes, for an hour at most, until you acknowledge it. If at most a day of
   the month would be left by then, it is a normal message.
 - **Pace:** at the current pace the included usage does not last until the end of the month.
-- **Outlier:** one repository uses unusually much on one day.
+- **Outlier:** all repositories together use unusually much on one day. The message names the biggest ones.
 - **Level:** 50, 75, 90 or 100 % are used.
 - **Silence:** GitHub's report could not be read for 6 hours, for example because the token expired.
 
@@ -38,7 +38,7 @@ The page has no login and shows the names of private repositories. Keep it insid
 | `INCLUDED_USD` | `12` | Included usage per month: 12 for GitHub Free, 18 for GitHub Pro |
 | `COUNTED_USD` | | Corrects repositories that became public before the app was installed: `2026-12/my-repo=3.38` counts the first $3.38 of that month. Separate several with commas. |
 | `PUSHOVER_TOKEN`, `PUSHOVER_USER` | | Application token and user key. Without them no alarms are sent. |
-| `OUTLIER_USD` | `1` | Usage of one repository on one day that raises an alarm |
+| `OUTLIER_USD` | `1` | Usage of all repositories together on one day that raises an alarm |
 | `BASE_URL` | | Address of the app, linked in the alarms |
 | `POLL_INTERVAL` | `5m` | At least `1m` |
 | `TZ` | `UTC` | Time zone of the displayed times |

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 )
@@ -77,12 +78,29 @@ func Alarms(s Summary, sent map[string]time.Time, outlierUSD float64, now time.T
 
 	// the report may be late, so yesterday still matters
 	yesterday := now.UTC().AddDate(0, 0, -1).Format(time.DateOnly)
-	for _, u := range s.RepoDays {
-		if u.Used >= outlierUSD && u.Day >= yesterday {
-			add(u.Day+"|outlier|"+u.Repo, fmt.Sprintf("%s used %s on %s, that is %.0f %% of the month.", u.Repo, usd(u.Used), u.Day, u.Used/s.Included*100))
+	for _, d := range s.Days {
+		if d.Used >= outlierUSD && d.Day >= yesterday {
+			add(d.Day+"|outlier", fmt.Sprintf("%s used on %s, that is %.0f %% of the month. Most of it: %s.",
+				usd(d.Used), d.Day, d.Used/s.Included*100, topRepos(s.RepoDays, d.Day)))
 		}
 	}
 	return out, settled
+}
+
+// topRepos names the three repositories that used most on a day.
+func topRepos(all []RepoDay, day string) string {
+	var of []RepoDay
+	for _, u := range all {
+		if u.Day == day && u.Used > 0 {
+			of = append(of, u)
+		}
+	}
+	sort.SliceStable(of, func(i, j int) bool { return of[i].Used > of[j].Used })
+	var names []string
+	for _, u := range of[:min(3, len(of))] {
+		names = append(names, u.Repo+" "+usd(u.Used))
+	}
+	return strings.Join(names, ", ")
 }
 
 // Rush returns an alarm if the usage rises extremely fast.
