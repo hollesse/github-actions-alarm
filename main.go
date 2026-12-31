@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -30,11 +31,14 @@ type App struct {
 	included float64
 	counted  map[string]float64 // see parseCounted
 	loc      *time.Location
+	push     *Pushover
+	outlier  float64 // US dollars of one repository on one day
 	tmpl     *template.Template
 
 	mu        sync.Mutex
 	state     *State
 	lastError string
+	pushError string
 	lastTry   time.Time
 }
 
@@ -62,6 +66,10 @@ func run() error {
 	if _, err := fmt.Sscanf(env("INCLUDED_USD", "12"), "%g", &included); err != nil || included <= 0 {
 		return fmt.Errorf("INCLUDED_USD must be a positive number")
 	}
+	outlier, err := strconv.ParseFloat(env("OUTLIER_USD", "1"), 64)
+	if err != nil || !(outlier > 0) {
+		return fmt.Errorf("OUTLIER_USD must be a positive number")
+	}
 	counted, err := parseCounted(env("COUNTED_USD", ""))
 	if err != nil {
 		return err
@@ -84,6 +92,9 @@ func run() error {
 			HTTP: &http.Client{Timeout: 30 * time.Second}},
 		interval: interval, path: path, included: included, counted: counted, loc: loc, state: state,
 	}
+	app.outlier = outlier
+	app.push = &Pushover{Endpoint: env("PUSHOVER_API", "https://api.pushover.net/1/messages.json"), Token: env("PUSHOVER_TOKEN", ""),
+		User: env("PUSHOVER_USER", ""), Link: env("BASE_URL", ""), HTTP: &http.Client{Timeout: 15 * time.Second}}
 	app.tmpl = parseTemplates(app)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -108,14 +119,29 @@ func (a *App) loop(ctx context.Context) {
 	t := time.NewTicker(a.interval)
 	defer t.Stop()
 	for {
-		if err := a.poll(ctx, time.Now().UTC()); err != nil {
+		now := time.Now().UTC()
+		if err := a.poll(ctx, now); err != nil {
 			slog.Error("poll failed", "err", err)
 		}
+		err := a.notify(ctx, now)
+		if err != nil {
+			slog.Error("alarm not sent", "err", err)
+		}
+		a.setPushError(err)
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 		}
+	}
+}
+
+func (a *App) setPushError(err error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.pushError = ""
+	if err != nil {
+		a.pushError = err.Error()
 	}
 }
 
@@ -173,6 +199,18 @@ func (a *App) routes() http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFileFS(w, r, webFS, "web/ds.css")
 	})
+	mux.HandleFunc("POST /test", func(w http.ResponseWriter, r *http.Request) {
+		err := errAlarmsOff
+		if a.push.Enabled() {
+			err = a.push.Send(r.Context(), "Test: alarms arrive on this device.", false)
+		}
+		a.setPushError(err)
+		to := "/"
+		if err == nil {
+			to = "/?tested=1"
+		}
+		http.Redirect(w, r, to, http.StatusSeeOther)
+	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
@@ -184,7 +222,7 @@ func (a *App) routes() http.Handler {
 			LastError string    `json:"lastError"`
 		}{a.state, a.lastTry, a.lastError})
 	})
-	return mux
+	return http.NewCrossOriginProtection().Handler(mux)
 }
 
 func (a *App) index(w http.ResponseWriter, r *http.Request) {
@@ -198,16 +236,24 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 		Summary
 		Months             []string
 		Changes            []Change
+		Alarms             []Alarm
+		AlarmsOn, Tested   bool
+		PushError          string
+		Outlier            float64
 		LastPoll, Started  time.Time
 		LastError, Refresh string
 	}{Summary: Summarize(month, a.state, a.counted, a.included, now),
-		LastPoll: a.state.LastPoll, Started: a.state.StartedAt, LastError: a.lastError, Refresh: strings.TrimSuffix(a.interval.String(), "0s")}
+		LastPoll: a.state.LastPoll, Started: a.state.StartedAt, LastError: a.lastError, Refresh: strings.TrimSuffix(a.interval.String(), "0s"),
+		AlarmsOn: a.push.Enabled(), Tested: r.URL.Query().Has("tested"), PushError: a.pushError, Outlier: a.outlier}
 	for m := range a.state.Months {
 		view.Months = append(view.Months, m)
 	}
 	sortDesc(view.Months)
 	for i := len(a.state.Changes) - 1; i >= 0 && len(view.Changes) < 50; i-- {
 		view.Changes = append(view.Changes, a.state.Changes[i])
+	}
+	for i := len(a.state.Alarms) - 1; i >= 0 && len(view.Alarms) < 20; i-- {
+		view.Alarms = append(view.Alarms, a.state.Alarms[i])
 	}
 	a.mu.Unlock()
 	a.render(w, "index.html", view)
@@ -231,7 +277,7 @@ func parseTemplates(a *App) *template.Template {
 func (a *App) funcs() template.FuncMap {
 	return template.FuncMap{
 		"num": func(f float64) string { return fmt.Sprintf("%.0f", f) },
-		"usd": func(f float64) string { return fmt.Sprintf("$%.2f", f) },
+		"usd": usd,
 		"clock": func(t time.Time) string {
 			if t.IsZero() {
 				return "never"

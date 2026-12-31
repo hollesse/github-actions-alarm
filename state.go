@@ -40,6 +40,28 @@ type State struct {
 	PublicSince map[string]time.Time `json:"publicSince"`
 	// Free holds the minutes per usageKey that did not count.
 	Free map[string]float64 `json:"free"`
+	// Sent holds the alarms that were told, by ID.
+	Sent   map[string]time.Time `json:"sent"`
+	Alarms []Alarm              `json:"alarms"`
+	// Samples holds the counted usage of the last hours, to see how fast it rises.
+	Samples []Sample `json:"samples"`
+}
+
+// Sample is the counted usage of a month at one moment.
+type Sample struct {
+	At    time.Time `json:"at"`
+	Month string    `json:"month"`
+	Used  float64   `json:"used"`
+}
+
+// AddSample notes the counted usage and forgets samples outside the window.
+func (s *State) AddSample(x Sample) {
+	s.Samples = append(s.Samples, x)
+	i := 0
+	for i < len(s.Samples) && (s.Samples[i].Month != x.Month || x.At.Sub(s.Samples[i].At) > rushWindow) {
+		i++
+	}
+	s.Samples = s.Samples[i:]
 }
 
 func loadState(path string) (*State, error) {

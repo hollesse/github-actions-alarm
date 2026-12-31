@@ -16,7 +16,7 @@ func item(day, repo, sku string, min, price float64) UsageItem {
 	return UsageItem{Date: day + "T00:00:00Z", Product: "Actions", SKU: sku, UnitType: "Minutes", Quantity: min, PricePerUnit: price, GrossAmount: min * price, RepositoryName: repo}
 }
 
-func usd(f float64) float64 { return math.Round(f*1000) / 1000 }
+func round(f float64) float64 { return math.Round(f*1000) / 1000 }
 
 func TestRecord(t *testing.T) {
 	t0 := time.Date(2026, 1, 5, 10, 0, 0, 0, time.UTC)
@@ -26,7 +26,7 @@ func TestRecord(t *testing.T) {
 		s.LastPoll = now
 		return c
 	}
-	used := func() float64 { return usd(Summarize("2026-01", s, nil, 12, t0).Used) }
+	used := func() float64 { return round(Summarize("2026-01", s, nil, 12, t0).Used) }
 	day, old := "2026-01-05", t0.AddDate(-1, 0, 0)
 	pub := map[string]time.Time{"open": old}
 
@@ -69,18 +69,18 @@ func TestSummarize(t *testing.T) {
 	s.Record("2026-01", items, now, s.SetPublic(map[string]time.Time{"open": {}}, now))
 
 	r := Summarize("2026-01", s, nil, 12, now)
-	if usd(r.Used) != 6 || usd(r.Percent) != 50 || usd(r.Free) != 2 || r.LimitReached {
+	if round(r.Used) != 6 || round(r.Percent) != 50 || round(r.Free) != 2 || r.LimitReached {
 		t.Fatalf("public usage or storage counted: %+v", r)
 	}
-	if usd(r.Projected) != 18.6 { // 6 USD in 10 of 31 days
+	if round(r.Projected) != 18.6 { // 6 USD in 10 of 31 days
 		t.Fatalf("projected %v", r.Projected)
 	}
 	// a correction counts the earliest usage first
 	r = Summarize("2026-01", s, map[string]float64{"2026-01/open": 1.5}, 7.5, now)
-	if usd(r.Used) != 7.5 || usd(r.Free) != .5 || usd(r.FreeMinutes) != 50 || !r.LimitReached || r.Projected != 0 {
+	if round(r.Used) != 7.5 || round(r.Free) != .5 || round(r.FreeMinutes) != 50 || !r.LimitReached || r.Projected != 0 {
 		t.Fatalf("correction: %+v", r)
 	}
-	if r.Days[0].Day != "2026-01-07" || usd(r.Days[0].Used) != .5 || usd(r.Days[1].Used) != 1 {
+	if r.Days[0].Day != "2026-01-07" || round(r.Days[0].Used) != .5 || round(r.Days[1].Used) != 1 {
 		t.Fatalf("correction by day: %+v", r.Days)
 	}
 	if p := Summarize("2025-12", s, nil, 12, now).Projected; p != 0 {
@@ -169,5 +169,158 @@ func TestPollAndPage(t *testing.T) {
 		if strings.HasPrefix(p, "/?") && (!strings.Contains(w.Body.String(), "&lt;closed&gt;") || !strings.Contains(w.Body.String(), "plan=read")) {
 			t.Fatal("page lacks the repository or the error")
 		}
+	}
+}
+
+func TestAlarms(t *testing.T) {
+	now := time.Date(2026, 1, 11, 0, 0, 0, 0, time.UTC)
+	sent := map[string]time.Time{}
+	run := func(at time.Time, items ...UsageItem) string {
+		st := &State{Months: map[string][]UsageItem{"2026-01": items}}
+		out, settled := Alarms(Summarize("2026-01", st, nil, 12, at), sent, 1, at)
+		var ids []string
+		for _, a := range out {
+			sent[a.ID] = at
+			ids = append(ids, a.ID)
+		}
+		for _, id := range settled {
+			sent[id] = at
+		}
+		return strings.Join(ids, " ")
+	}
+	u := func(day, repo string, usd float64) UsageItem { return item(day, repo, "Linux", usd, 1) }
+
+	if got := run(now, u("2026-01-02", "a", 3)); got != "" {
+		t.Fatalf("quiet month: %q", got)
+	}
+	// 5 USD in 10 of 31 days are too fast
+	st := &State{Months: map[string][]UsageItem{"2026-01": {u("2026-01-02", "a", 5)}}}
+	if s := Summarize("2026-01", st, nil, 12, now); s.RunsOut.Format(time.DateOnly) != "2026-01-25" {
+		t.Fatalf("runs out %v", s.RunsOut)
+	}
+	if got := run(now, u("2026-01-02", "a", 5)); got != "2026-01|pace" {
+		t.Fatalf("pace: %q", got)
+	}
+	if got := run(now.Add(time.Hour), u("2026-01-02", "a", 5)); got != "" {
+		t.Fatalf("told twice: %q", got)
+	}
+	// Linux and macOS of a day add up to an outlier; it jumps over the 50 % level
+	jump := []UsageItem{u("2026-01-02", "a", 5), u("2026-01-11", "b", .6), item("2026-01-11", "b", "macOS", 3.5, 1)}
+	if got := run(now.Add(2*time.Hour), jump...); got != "2026-01|level|75 2026-01-11|outlier|b" {
+		t.Fatalf("jump: %q", got)
+	}
+	if _, ok := sent["2026-01|level|50"]; !ok {
+		t.Fatal("the lower level must be settled")
+	}
+	if got := run(now.AddDate(0, 0, 8), u("2026-01-02", "a", 9)); got != "2026-01|pace" {
+		t.Fatalf("pace is repeated after a week: %q", got)
+	}
+	if got := run(now.AddDate(0, 0, 8), u("2026-01-02", "a", 12)); got != "2026-01|level|100" {
+		t.Fatalf("limit: %q", got)
+	}
+}
+
+func TestNotify(t *testing.T) {
+	var got []string
+	status := 500
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.FormValue("priority")+r.FormValue("message"))
+		w.WriteHeader(status)
+	}))
+	defer srv.Close()
+	now := time.Date(2026, 1, 11, 0, 0, 0, 0, time.UTC)
+	st := &State{Months: map[string][]UsageItem{"2026-01": {item("2026-01-02", "a", "Linux", 1000, .006)}}, LastPoll: now}
+	a := &App{included: 12, outlier: 1, loc: time.UTC, state: st, path: filepath.Join(t.TempDir(), "state.json"),
+		push: &Pushover{Endpoint: srv.URL, Token: "secret", User: "u", HTTP: srv.Client()}}
+	a.tmpl = parseTemplates(a)
+	ctx := context.Background()
+
+	if err := a.notify(ctx, now); err == nil || len(st.Sent) != 0 || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("a failed message must be tried again: %v %v", err, st.Sent)
+	}
+	status = 200
+	for range 2 {
+		if err := a.notify(ctx, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(got) != 2 || !strings.Contains(got[1], "50 %") || !strings.Contains(got[1], "pace") {
+		t.Fatalf("messages: %q", got)
+	}
+	// a restart must not repeat alarms
+	if again, err := loadState(a.path); err != nil || len(again.Sent) != 2 || len(again.Alarms) != 2 {
+		t.Fatalf("%+v %v", again, err)
+	}
+	a.lastError = "GitHub answered 401"
+	for _, h := range []int{5, 7, 8} {
+		a.notify(ctx, now.Add(time.Duration(h)*time.Hour))
+	}
+	if len(got) != 3 || !strings.Contains(got[2], "401") {
+		t.Fatalf("silence: %q", got)
+	}
+
+	post := func(site string) int {
+		r := httptest.NewRequest("POST", "/test", nil)
+		r.Header.Set("Sec-Fetch-Site", site)
+		w := httptest.NewRecorder()
+		a.routes().ServeHTTP(w, r)
+		return w.Code
+	}
+	if c := post("cross-site"); c != 403 || len(got) != 3 {
+		t.Fatalf("other sites must not send messages: %d", c)
+	}
+	if c := post("same-origin"); c != 303 || len(got) != 4 {
+		t.Fatalf("test message: %d", c)
+	}
+}
+
+func TestRush(t *testing.T) {
+	t0 := time.Date(2026, 1, 11, 0, 0, 0, 0, time.UTC)
+	st, sent := &State{}, map[string]time.Time{}
+	at := func(h, used float64) *Alarm {
+		now := t0.Add(time.Duration(h * float64(time.Hour)))
+		st.AddSample(Sample{now, "2026-01", used})
+		a := Rush(Summary{Included: 12, Used: used, LimitReached: used >= 12}, st.Samples, sent, now)
+		if a != nil {
+			sent[a.ID] = now
+		}
+		return a
+	}
+	if at(0, 6) != nil || at(5, 6.9) != nil {
+		t.Fatal("less than a dollar is no emergency")
+	}
+	if a := at(6, 7.0); a != nil {
+		t.Fatalf("enough left for more than a day: %v", a.Text)
+	}
+	if a := at(8, 8.2); a == nil || !a.Emergency || !strings.Contains(a.Text, "$1.30 in the last 6 hours, only $3.80 left") || !strings.Contains(a.Text, "18 hours") {
+		t.Fatalf("no emergency: %+v", a)
+	}
+	if at(9, 9) != nil {
+		t.Fatal("told twice")
+	}
+	if at(21, 9.1) != nil || at(22, 12) != nil {
+		t.Fatal("slow usage or a reached limit is no emergency")
+	}
+	// a new month starts from zero
+	st.AddSample(Sample{t0, "2026-02", 0})
+	if len(st.Samples) != 1 {
+		t.Fatal(st.Samples)
+	}
+}
+
+func TestEmergencyPriority(t *testing.T) {
+	var form map[string][]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { r.ParseForm(); form = r.PostForm }))
+	defer srv.Close()
+	now := time.Date(2026, 1, 11, 6, 0, 0, 0, time.UTC)
+	st := &State{LastPoll: now, Samples: []Sample{{now.Add(-5 * time.Hour), "2026-01", 1}},
+		Months: map[string][]UsageItem{"2026-01": {item("2026-01-11", "a", "Linux", 9, 1)}}}
+	a := &App{included: 12, outlier: 1, loc: time.UTC, state: st, path: filepath.Join(t.TempDir(), "state.json"),
+		push: &Pushover{Endpoint: srv.URL, Token: "t", User: "u", HTTP: srv.Client()}}
+	if err := a.notify(context.Background(), now); err != nil {
+		t.Fatal(err)
+	}
+	if form["priority"][0] != "2" || form["retry"] == nil || form["expire"] == nil || !strings.HasPrefix(form["message"][0], "Usage is rising very fast") {
+		t.Fatalf("%v", form)
 	}
 }

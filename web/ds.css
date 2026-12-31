@@ -34,4 +34,5 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 syst
 .bar { display: block; height: 4px; border-radius: 2px; background: var(--accent); min-width: 2px; margin-top: 4px; }
 .tag { color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; font-size: .75rem; }
 .sub { display: block; color: var(--muted); font-size: .8rem; }
+.button { font: inherit; color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 6px; padding: 8px 14px; margin: 12px 0; cursor: pointer; }
 .empty { color: var(--muted); margin: 0; }

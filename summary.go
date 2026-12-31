@@ -22,6 +22,12 @@ type DayRow struct {
 	Share float64
 }
 
+// RepoDay is what one repository used on one day.
+type RepoDay struct {
+	Day, Repo string
+	Used      float64
+}
+
 // Summary is what one month looks like. Amounts are gross US dollars.
 type Summary struct {
 	Month                string
@@ -30,9 +36,11 @@ type Summary struct {
 	Percent, BarPercent  float64
 	LimitReached         bool
 	Minutes, FreeMinutes float64
-	Projected            float64 // at the end of the month, 0 if unknown
+	Projected            float64   // at the end of the month, 0 if unknown
+	RunsOut              time.Time // when the included usage ends at this pace
 	Repos                []RepoRow
 	Days                 []DayRow
+	RepoDays             []RepoDay
 }
 
 // parseCounted reads corrections like "2026-12/my-repo=3.38". They count usage
@@ -112,6 +120,11 @@ func Summarize(month string, st *State, counted map[string]float64, included flo
 		r.Used += used
 		r.Free += v.gross * free
 		d.Used += used
+		if n := len(s.RepoDays); n > 0 && s.RepoDays[n-1].Day == k.day && s.RepoDays[n-1].Repo == r.Name {
+			s.RepoDays[n-1].Used += used
+		} else {
+			s.RepoDays = append(s.RepoDays, RepoDay{k.day, r.Name, used})
+		}
 		s.Used += used
 		s.Free += v.gross * free
 		s.Minutes += v.minutes * (1 - free)
@@ -150,6 +163,9 @@ func Summarize(month string, st *State, counted map[string]float64, included flo
 		end := first.AddDate(0, 1, 0)
 		if elapsed := now.Sub(first); elapsed >= 24*time.Hour && now.Before(end) {
 			s.Projected = s.Used * float64(end.Sub(first)) / float64(elapsed)
+			if s.Used > 0 {
+				s.RunsOut = first.Add(time.Duration(float64(elapsed) * included / s.Used))
+			}
 		}
 	}
 	return s

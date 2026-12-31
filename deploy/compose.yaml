@@ -10,6 +10,11 @@ services:
       POLL_INTERVAL: ${POLL_INTERVAL:-5m}
       INCLUDED_USD: ${INCLUDED_USD:-12}
       COUNTED_USD: ${COUNTED_USD:-}
+      OUTLIER_USD: ${OUTLIER_USD:-1}
+      # Ohne diese beiden läuft die App, verschickt aber keine Alarme
+      PUSHOVER_TOKEN: ${PUSHOVER_TOKEN:-}
+      PUSHOVER_USER: ${PUSHOVER_USER:-}
+      BASE_URL: https://github-actions-alarm.jtoepfer.de
     volumes:
       - /DATA/AppData/homelab/apps/github-actions-alarm:/data
     cap_drop: [ALL]

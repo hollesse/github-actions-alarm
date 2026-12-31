@@ -2,8 +2,14 @@
 
 Shows how fast a personal GitHub account uses up its included GitHub Actions usage.
 
-**Status: early probe.** It does not send any alarms yet. For now it finds out how quickly GitHub's
-billing report picks up new usage. Warnings about the pace come next.
+It warns you through [Pushover](https://pushover.net) before private repositories stop building:
+
+- **Rush (emergency):** at the speed of the last 6 hours the included usage would be gone within a day. Pushover repeats
+  this message every 5 minutes, for an hour at most, until you acknowledge it.
+- **Pace:** at the current pace the included usage does not last until the end of the month.
+- **Outlier:** one repository uses unusually much on one day.
+- **Level:** 50, 75, 90 or 100 % are used.
+- **Silence:** GitHub's report could not be read for 6 hours, for example because the token expired.
 
 ## What it does
 
@@ -29,6 +35,9 @@ The page has no login and shows the names of private repositories. Keep it insid
 | `GITHUB_BILLING_TOKEN` | | Token that may read the billing usage of the account. If a permission is missing, the page names it. |
 | `INCLUDED_USD` | `12` | Included usage per month: 12 for GitHub Free, 18 for GitHub Pro |
 | `COUNTED_USD` | | Corrects repositories that became public before the app was installed: `2026-12/my-repo=3.38` counts the first $3.38 of that month. Separate several with commas. |
+| `PUSHOVER_TOKEN`, `PUSHOVER_USER` | | Application token and user key. Without them no alarms are sent. |
+| `OUTLIER_USD` | `1` | Usage of one repository on one day that raises an alarm |
+| `BASE_URL` | | Address of the app, linked in the alarms |
 | `POLL_INTERVAL` | `5m` | At least `1m` |
 | `TZ` | `UTC` | Time zone of the displayed times |
 
