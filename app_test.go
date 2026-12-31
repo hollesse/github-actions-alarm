@@ -160,7 +160,7 @@ func TestPollAndPage(t *testing.T) {
 	if err := a.poll(context.Background(), now); err == nil || !strings.Contains(err.Error(), "plan=read") {
 		t.Fatalf("error should name the permission: %v", err)
 	}
-	for _, p := range []string{"/?month=2026-12", "/design", "/ds.css", "/healthz", "/api/state"} {
+	for _, p := range []string{"/?month=2026-12", "/design", "/ds.css", "/chart.js", "/healthz", "/api/state"} {
 		w := httptest.NewRecorder()
 		a.routes().ServeHTTP(w, httptest.NewRequest("GET", p, nil))
 		if w.Code != 200 || strings.Contains(w.Body.String(), "secret") {
@@ -322,5 +322,44 @@ func TestEmergencyPriority(t *testing.T) {
 	}
 	if form["priority"][0] != "2" || form["retry"] == nil || form["expire"] == nil || !strings.HasPrefix(form["message"][0], "Usage is rising very fast") {
 		t.Fatalf("%v", form)
+	}
+}
+
+func TestRushAtMonthEnd(t *testing.T) {
+	rush := func(now time.Time, used float64) *Alarm {
+		return Rush(Summary{Included: 12, Used: used}, []Sample{{now.Add(-6 * time.Hour), "2026-12", used - 1}}, nil, now)
+	}
+	d := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, time.UTC) }
+	// 1 USD in 6 hours
+	if a := rush(d(29, 12), 10); a == nil || !a.Emergency { // gone on the 30th at 0:00
+		t.Fatalf("two days blocked: %+v", a)
+	}
+	if a := rush(d(31, 6), 11); a == nil || a.Emergency { // gone at 12:00
+		t.Fatalf("twelve hours blocked: %+v", a)
+	}
+	if a := rush(d(31, 12), 9); a != nil { // would be gone in the new month
+		t.Fatalf("lasts until the reset: %+v", a)
+	}
+}
+
+func TestChart(t *testing.T) {
+	now := time.Date(2026, 1, 11, 0, 0, 0, 0, time.UTC)
+	s := Summary{Month: "2026-01", Included: 10, Used: 5, Projected: 15.5, Days: []DayRow{{Day: "2026-01-10", Used: 3}, {Day: "2026-01-02", Used: 2}}}
+	c := NewChart(s, now)
+	if len(c.Days) != 10 || c.Days[0].Text != "1 Jan: $0.00, total $0.00" || c.Latest != "10 Jan: $3.00, total $5.00" {
+		t.Fatalf("%+v", c.Days)
+	}
+	if round(c.NowX) != round(1000./31) || round(c.LimitY) != round(100-100/1.15) {
+		t.Fatalf("%+v", c)
+	}
+	// the projection ends at the upper edge instead of leaving the chart
+	if !strings.HasSuffix(c.Projection, ",0.00") || strings.Contains(c.Projection, "-") {
+		t.Fatal(c.Projection)
+	}
+	if c := NewChart(s, now.AddDate(0, 2, 0)); len(c.Days) != 31 || c.NowX != 100 {
+		t.Fatalf("past month: %+v", c)
+	}
+	if NewChart(Summary{Month: "2026-01", Included: 10}, now) != nil {
+		t.Fatal("empty month has a chart")
 	}
 }

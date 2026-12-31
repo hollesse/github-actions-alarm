@@ -23,13 +23,17 @@
     {{if .FreeMinutes}}<p class="meta">Not counted: {{num .FreeMinutes}} minutes ({{usd .Free}}) in public repositories</p>{{end}}
   </section>
 
+  {{with .Chart}}<section class="card">
+    <h2 class="heading">Over the month</h2>
+{{template "chart" .}}  </section>{{end}}
+
   <section class="card">
     <h2 class="heading">Alarms</h2>
     {{if .AlarmsOn}}
     {{with .PushError}}<p class="notice" role="alert">{{.}}</p>{{end}}
     {{if .Tested}}<p class="meta" role="status">Test message sent.</p>{{end}}
     <p class="meta">You get a message at 50, 75, 90 and 100 %, when the pace is too high, when a repository uses more than {{usd .Outlier}} on one day, and when GitHub cannot be read for 6 hours.</p>
-    <p class="meta">If the usage would be gone within a day at the speed of the last 6 hours, the message repeats every 5 minutes until you acknowledge it.</p>
+    <p class="meta">If the usage would be gone within a day at the speed of the last 6 hours, and more than a day of the month would be left, the message repeats every 5 minutes until you acknowledge it.</p>
     <form method="post" action="/test"><button class="button">Send a test message</button></form>
     {{if .Alarms}}<div class="scroll"><table class="table">
       <tr><th>Sent</th><th>Message</th></tr>
@@ -62,5 +66,6 @@
     </table></div>
   </section>{{end}}
 </main>
+<script src="/chart.js"></script>
 </body>
 </html>

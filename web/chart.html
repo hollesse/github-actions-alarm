@@ -1,0 +1,18 @@
+{{define "chart"}}    <div class="chart">
+      <p class="chart-readout">{{.Latest}}</p>
+      <div class="chart-plot">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Counted usage adding up over the month. The table by day has the numbers.">
+          <polygon class="chart-area" points="{{.Area}}"/>
+          <polyline class="chart-even" points="{{.Even}}"/>
+          <line class="chart-limit" x1="0" x2="100" y1="{{.LimitY}}" y2="{{.LimitY}}"/>
+          {{if .Projection}}<polyline class="chart-projection" points="{{.Projection}}"/>{{end}}
+          <polyline class="chart-line" points="{{.Line}}"/>
+        </svg>
+        <span class="chart-label" style="top:{{.LimitY}}%">{{.Limit}}</span>
+        <span class="chart-dot" style="left:{{.NowX}}%;top:{{.NowY}}%"></span>
+        {{range .Days}}<span class="chart-day" style="left:{{.X}}%;width:{{.W}}%" data-text="{{.Text}}"></span>{{end}}
+      </div>
+      <div class="chart-axis" aria-hidden="true">{{range .Ticks}}<span style="left:{{.X}}%">{{.Label}}</span>{{end}}</div>
+      <ul class="chart-legend"><li><i class="key"></i>Used</li>{{if .Projection}}<li><i class="key projection"></i>At this pace</li>{{end}}<li><i class="key even"></i>Spread evenly</li></ul>
+    </div>
+{{end}}

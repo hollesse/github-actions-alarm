@@ -19,9 +19,11 @@ const (
 	silentAfter    = 6 * time.Hour
 
 	// A rush is an emergency: at the speed of the last hours, the included
-	// usage would be gone within a day.
+	// usage would be gone within a day, with more than rushBlocked of the
+	// month left. Close to the end of the month it is a normal alarm.
 	rushWindow  = 6 * time.Hour
 	rushRunsOut = 24 * time.Hour
+	rushBlocked = 24 * time.Hour
 	rushMinUSD  = 1
 	rushRepeat  = 12 * time.Hour
 )
@@ -83,7 +85,7 @@ func Alarms(s Summary, sent map[string]time.Time, outlierUSD float64, now time.T
 	return out, settled
 }
 
-// Rush returns the emergency alarm if the usage rises extremely fast.
+// Rush returns an alarm if the usage rises extremely fast.
 func Rush(s Summary, samples []Sample, sent map[string]time.Time, now time.Time) *Alarm {
 	if s.LimitReached || len(samples) == 0 {
 		return nil
@@ -92,11 +94,19 @@ func Rush(s Summary, samples []Sample, sent map[string]time.Time, now time.Time)
 	if used < rushMinUSD || left/used > float64(rushRunsOut)/float64(rushWindow) {
 		return nil
 	}
-	const id = "rush"
+	gone := now.Add(time.Duration(left / used * float64(rushWindow)))
+	blocked := time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC).Sub(gone)
+	if blocked <= 0 {
+		return nil // it lasts until the included usage resets
+	}
+	id, emergency := "rush", blocked > rushBlocked
+	if !emergency {
+		id = "rush|month end"
+	}
 	if last, ok := sent[id]; ok && now.Sub(last) < rushRepeat {
 		return nil
 	}
-	return &Alarm{ID: id, At: now, Emergency: true, Text: fmt.Sprintf(
+	return &Alarm{ID: id, At: now, Emergency: emergency, Text: fmt.Sprintf(
 		"Usage is rising very fast: %s in the last 6 hours, only %s left. At this speed private repositories stop building in about %.0f hours.",
 		usd(used), usd(left), max(1, left/used*rushWindow.Hours()))}
 }

@@ -194,11 +194,13 @@ func (a *App) poll(ctx context.Context, now time.Time) (err error) {
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.index)
-	mux.HandleFunc("GET /design", func(w http.ResponseWriter, r *http.Request) { a.render(w, "design.html", nil) })
-	mux.HandleFunc("GET /ds.css", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
-		http.ServeFileFS(w, r, webFS, "web/ds.css")
-	})
+	mux.HandleFunc("GET /design", func(w http.ResponseWriter, r *http.Request) { a.render(w, "design.html", sampleChart()) })
+	for _, f := range []string{"ds.css", "chart.js"} {
+		mux.HandleFunc("GET /"+f, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-cache")
+			http.ServeFileFS(w, r, webFS, "web/"+f)
+		})
+	}
 	mux.HandleFunc("POST /test", func(w http.ResponseWriter, r *http.Request) {
 		err := errAlarmsOff
 		if a.push.Enabled() {
@@ -235,6 +237,7 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 	view := struct {
 		Summary
 		Months             []string
+		Chart              *Chart
 		Changes            []Change
 		Alarms             []Alarm
 		AlarmsOn, Tested   bool
@@ -245,6 +248,7 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 	}{Summary: Summarize(month, a.state, a.counted, a.included, now),
 		LastPoll: a.state.LastPoll, Started: a.state.StartedAt, LastError: a.lastError, Refresh: strings.TrimSuffix(a.interval.String(), "0s"),
 		AlarmsOn: a.push.Enabled(), Tested: r.URL.Query().Has("tested"), PushError: a.pushError, Outlier: a.outlier}
+	view.Chart = NewChart(view.Summary, now)
 	for m := range a.state.Months {
 		view.Months = append(view.Months, m)
 	}

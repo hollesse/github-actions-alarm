@@ -4,8 +4,9 @@ Shows how fast a personal GitHub account uses up its included GitHub Actions usa
 
 It warns you through [Pushover](https://pushover.net) before private repositories stop building:
 
-- **Rush (emergency):** at the speed of the last 6 hours the included usage would be gone within a day. Pushover repeats
-  this message every 5 minutes, for an hour at most, until you acknowledge it.
+- **Rush (emergency):** at the speed of the last 6 hours the included usage would be gone within a day.
+  Pushover repeats this message every 5 minutes, for an hour at most, until you acknowledge it. If at most a day of
+  the month would be left by then, it is a normal message.
 - **Pace:** at the current pace the included usage does not last until the end of the month.
 - **Outlier:** one repository uses unusually much on one day.
 - **Level:** 50, 75, 90 or 100 % are used.
@@ -14,6 +15,7 @@ It warns you through [Pushover](https://pushover.net) before private repositorie
 ## What it does
 
 - Polls GitHub's billing usage report and shows the usage of the month by repository and by day.
+- Draws how the usage adds up over the month, next to the limit and the current pace.
 - Counts in US dollars like GitHub does, so a macOS minute weighs more than a Linux minute.
 - Keeps usage of public repositories apart, because it is free. The report does not tell the two apart, so the app
   remembers for all usage whether the repository was public when it came in.

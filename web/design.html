@@ -27,8 +27,12 @@
       <tr><td>open-app <span class="tag">public</span></td><td class="n">48</td></tr>
     </table></div>
   </section>
+  {{with .}}<section class="card">
+    <h2 class="heading">Chart of a month</h2>
+{{template "chart" .}}  </section>{{end}}
   <section class="card"><h2 class="heading">Button</h2><button class="button">Do something</button></section>
   <section class="card"><h2 class="heading">Empty state</h2><p class="empty">Nothing to show yet.</p></section>
 </main>
+<script src="/chart.js"></script>
 </body>
 </html>
