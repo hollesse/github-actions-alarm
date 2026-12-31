@@ -16,10 +16,11 @@
   <section class="card">
     <h2 class="heading">Included usage in {{.Month}}</h2>
     <p class="figure">{{num .Percent}} %</p>
-    <div class="meter{{if ge .Percent 100.0}} over{{end}}"><span style="width:{{.BarPercent}}%"></span></div>
-    <p class="meta">{{usd .Used}} of {{usd .Included}}, {{num .Minutes}} minutes in private repositories</p>
+    <div class="meter{{if .LimitReached}} over{{end}}"><span style="width:{{.BarPercent}}%"></span></div>
+    <p class="meta">{{usd .Used}} of {{usd .Included}}, {{num .Minutes}} minutes</p>
+    {{if .LimitReached}}<p class="meta">The limit is reached. Jobs in private repositories do not start without a payment method.</p>{{end}}
     {{if .Projected}}<p class="meta">At this pace: {{usd .Projected}} by the end of the month</p>{{end}}
-    {{if .FreeMinutes}}<p class="meta">Not counted: {{num .FreeMinutes}} minutes in public repositories</p>{{end}}
+    {{if .FreeMinutes}}<p class="meta">Not counted: {{num .FreeMinutes}} minutes ({{usd .Free}}) in public repositories</p>{{end}}
   </section>
 
   <section class="card">
@@ -33,16 +34,16 @@
   <section class="card">
     <h2 class="heading">By repository</h2>
     {{if .Repos}}<div class="scroll"><table class="table">
-      <tr><th>Repository</th><th class="n">Minutes</th><th class="n">Value</th><th class="n">Billed</th></tr>
-      {{range .Repos}}<tr><td>{{.Name}} {{if .Public}}<span class="tag">public</span>{{end}}<span class="bar{{if .Public}} free{{end}}" style="width:{{.Share}}%"></span></td><td class="n">{{num .Minutes}}</td><td class="n">{{usd .Gross}}</td><td class="n">{{usd .Net}}</td></tr>{{end}}
+      <tr><th>Repository</th><th class="n">Minutes</th><th class="n">Counted</th></tr>
+      {{range .Repos}}<tr><td>{{.Name}} {{if .Public}}<span class="tag">public</span>{{end}}{{if .Free}}<span class="sub">{{usd .Free}} free</span>{{end}}{{if .Used}}<span class="bar" style="width:{{.Share}}%"></span>{{end}}</td><td class="n">{{num .Minutes}}</td><td class="n">{{usd .Used}}</td></tr>{{end}}
     </table></div>{{else}}<p class="empty">No minutes reported for this month.</p>{{end}}
   </section>
 
   {{if .Days}}<section class="card">
-    <h2 class="heading">By day, private repositories</h2>
+    <h2 class="heading">Counted usage by day</h2>
     <div class="scroll"><table class="table">
       <tr><th>Day (UTC)</th><th class="n">Value</th></tr>
-      {{range .Days}}<tr><td>{{.Day}}<span class="bar" style="width:{{.Share}}%"></span></td><td class="n">{{usd .Private}}</td></tr>{{end}}
+      {{range .Days}}<tr><td>{{.Day}}<span class="bar" style="width:{{.Share}}%"></span></td><td class="n">{{usd .Used}}</td></tr>{{end}}
     </table></div>
   </section>{{end}}
 </main>

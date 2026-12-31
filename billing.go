@@ -96,20 +96,21 @@ func (g *GitHub) Usage(ctx context.Context, month time.Time) ([]UsageItem, error
 	return out.UsageItems, nil
 }
 
-// PublicRepos lists the public repositories, whose minutes are free.
-func (g *GitHub) PublicRepos(ctx context.Context) (map[string]bool, error) {
-	public := map[string]bool{}
+// PublicRepos lists the public repositories and when they were created.
+func (g *GitHub) PublicRepos(ctx context.Context) (map[string]time.Time, error) {
+	public := map[string]time.Time{}
 	for page := 1; ; page++ {
 		var repos []struct {
-			Name    string `json:"name"`
-			Private bool   `json:"private"`
+			Name      string    `json:"name"`
+			Private   bool      `json:"private"`
+			CreatedAt time.Time `json:"created_at"`
 		}
 		if err := g.get(ctx, fmt.Sprintf("/users/%s/repos?per_page=100&page=%d", url.PathEscape(g.User), page), &repos); err != nil {
 			return nil, err
 		}
 		for _, r := range repos {
 			if !r.Private {
-				public[r.Name] = true
+				public[r.Name] = r.CreatedAt
 			}
 		}
 		if len(repos) < 100 {

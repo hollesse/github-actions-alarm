@@ -1,103 +1,152 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 )
 
 type RepoRow struct {
 	Name                string
-	Minutes, Gross, Net float64
+	Minutes, Used, Free float64
 	Public              bool
 	Share               float64 // percent of the largest row, for the bar
 }
 
 type DayRow struct {
-	Day           string
-	Private, Free float64 // gross USD
-	Share         float64
+	Day   string
+	Used  float64
+	Share float64
 }
 
-// Summary is what one month looks like.
+// Summary is what one month looks like. Amounts are gross US dollars.
 type Summary struct {
 	Month                string
 	Included             float64
-	Used, Free           float64 // gross USD that counts, and of public repositories
+	Used, Free           float64 // what counts against the included usage, and what does not
 	Percent, BarPercent  float64
+	LimitReached         bool
 	Minutes, FreeMinutes float64
-	Projected            float64 // gross USD at the end of the month, 0 if unknown
+	Projected            float64 // at the end of the month, 0 if unknown
 	Repos                []RepoRow
 	Days                 []DayRow
 }
 
-// Summarize adds up the Actions minutes. Usage of public repositories is kept
-// apart, because it is free and does not reduce the included usage.
-func Summarize(month string, items []UsageItem, public map[string]bool, included float64, now time.Time) Summary {
+// parseCounted reads corrections like "2026-12/my-repo=3.38". They count usage
+// of repositories that became public before the app could notice it.
+func parseCounted(s string) (map[string]float64, error) {
+	out := map[string]float64{}
+	for _, part := range strings.Split(s, ",") {
+		if part = strings.TrimSpace(part); part == "" {
+			continue
+		}
+		key, val, _ := strings.Cut(part, "=")
+		month, repo, _ := strings.Cut(key, "/")
+		_, monthErr := time.Parse("2006-01", month)
+		usd, err := strconv.ParseFloat(val, 64)
+		if monthErr != nil || repo == "" || err != nil || !(usd >= 0) {
+			return nil, fmt.Errorf("COUNTED_USD: %q does not look like 2026-12/my-repo=3.38", part)
+		}
+		out[key] = usd
+	}
+	return out, nil
+}
+
+// Summarize adds up the Actions minutes of a month.
+func Summarize(month string, st *State, counted map[string]float64, included float64, now time.Time) Summary {
 	s := Summary{Month: month, Included: included}
-	repos, days := map[string]*RepoRow{}, map[string]*DayRow{}
-	for _, u := range items {
+
+	type usage struct{ minutes, gross float64 }
+	byKey := map[usageKey]usage{}
+	var order []usageKey
+	for _, u := range st.Months[month] {
 		if !u.IsActionsMinutes() {
 			continue
 		}
-		name := u.Repo()
-		if name == "" {
-			name = "(no repository)"
+		k := usageKey{u.Day(), u.Repo(), u.SKU}
+		v, ok := byKey[k]
+		if !ok {
+			order = append(order, k)
 		}
-		r := repos[name]
+		byKey[k] = usage{v.minutes + u.Quantity, v.gross + u.GrossAmount}
+	}
+	// by day, because a correction applies to the earliest usage
+	sort.Slice(order, func(i, j int) bool { return order[i].String() < order[j].String() })
+
+	correction := map[string]float64{}
+	repos, days := map[string]*RepoRow{}, map[string]*DayRow{}
+	var maxRepo, maxDay float64
+	for _, k := range order {
+		v := byKey[k]
+		var free float64 // share of this usage
+		if v.minutes > 0 {
+			free = st.Free[k.String()] / v.minutes
+		}
+		if _, ok := correction[k.repo]; !ok {
+			correction[k.repo] = counted[month+"/"+k.repo]
+		}
+		if move := min(correction[k.repo], v.gross*free); move > 0 {
+			correction[k.repo] -= move
+			free -= move / v.gross
+		}
+
+		r := repos[k.repo]
 		if r == nil {
-			r = &RepoRow{Name: name, Public: public[name]}
-			repos[name] = r
+			_, public := st.PublicSince[k.repo]
+			r = &RepoRow{Name: k.repo, Public: public}
+			if k.repo == "" {
+				r.Name = "(no repository)"
+			}
+			repos[k.repo] = r
 		}
-		d := days[u.Day()]
+		d := days[k.day]
 		if d == nil {
-			d = &DayRow{Day: u.Day()}
-			days[u.Day()] = d
+			d = &DayRow{Day: k.day}
+			days[k.day] = d
 		}
-		r.Minutes += u.Quantity
-		r.Gross += u.GrossAmount
-		r.Net += u.NetAmount
-		if r.Public {
-			s.Free += u.GrossAmount
-			s.FreeMinutes += u.Quantity
-			d.Free += u.GrossAmount
-		} else {
-			s.Used += u.GrossAmount
-			s.Minutes += u.Quantity
-			d.Private += u.GrossAmount
-		}
+		used := v.gross * (1 - free)
+		r.Minutes += v.minutes
+		r.Used += used
+		r.Free += v.gross * free
+		d.Used += used
+		s.Used += used
+		s.Free += v.gross * free
+		s.Minutes += v.minutes * (1 - free)
+		s.FreeMinutes += v.minutes * free
+		maxRepo, maxDay = max(maxRepo, r.Used), max(maxDay, d.Used)
 	}
 	s.Percent = s.Used / included * 100
-	s.BarPercent = math.Min(s.Percent, 100)
+	s.BarPercent = min(s.Percent, 100)
+	s.LimitReached = s.Percent > 99.95 // GitHub cuts the last job at the limit
 
-	var maxRepo, maxDay float64
-	for _, r := range repos {
-		maxRepo = math.Max(maxRepo, r.Gross)
-	}
-	for _, d := range days {
-		maxDay = math.Max(maxDay, d.Private)
-	}
 	for _, r := range repos {
 		if maxRepo > 0 {
-			r.Share = r.Gross / maxRepo * 100
+			r.Share = r.Used / maxRepo * 100
 		}
 		s.Repos = append(s.Repos, *r)
 	}
 	for _, d := range days {
 		if maxDay > 0 {
-			d.Share = d.Private / maxDay * 100
+			d.Share = d.Used / maxDay * 100
 		}
 		s.Days = append(s.Days, *d)
 	}
 	sort.Slice(s.Repos, func(i, j int) bool {
-		if s.Repos[i].Gross != s.Repos[j].Gross {
-			return s.Repos[i].Gross > s.Repos[j].Gross
+		a, b := s.Repos[i], s.Repos[j]
+		if math.Abs(a.Used-b.Used) > 1e-9 {
+			return a.Used > b.Used
 		}
-		return s.Repos[i].Name < s.Repos[j].Name
+		if math.Abs(a.Free-b.Free) > 1e-9 {
+			return a.Free > b.Free
+		}
+		return a.Name < b.Name
 	})
 	sort.Slice(s.Days, func(i, j int) bool { return s.Days[i].Day > s.Days[j].Day })
 
-	if first, err := time.Parse("2006-01", month); err == nil {
+	if first, err := time.Parse("2006-01", month); err == nil && !s.LimitReached {
 		end := first.AddDate(0, 1, 0)
 		if elapsed := now.Sub(first); elapsed >= 24*time.Hour && now.Before(end) {
 			s.Projected = s.Used * float64(end.Sub(first)) / float64(elapsed)

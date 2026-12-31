@@ -9,6 +9,7 @@ services:
       GITHUB_BILLING_TOKEN: ${GITHUB_BILLING_TOKEN}
       POLL_INTERVAL: ${POLL_INTERVAL:-5m}
       INCLUDED_USD: ${INCLUDED_USD:-12}
+      COUNTED_USD: ${COUNTED_USD:-}
     volumes:
       - /DATA/AppData/homelab/apps/github-actions-alarm:/data
     cap_drop: [ALL]

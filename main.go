@@ -28,6 +28,7 @@ type App struct {
 	interval time.Duration
 	path     string
 	included float64
+	counted  map[string]float64 // see parseCounted
 	loc      *time.Location
 	tmpl     *template.Template
 
@@ -61,6 +62,10 @@ func run() error {
 	if _, err := fmt.Sscanf(env("INCLUDED_USD", "12"), "%g", &included); err != nil || included <= 0 {
 		return fmt.Errorf("INCLUDED_USD must be a positive number")
 	}
+	counted, err := parseCounted(env("COUNTED_USD", ""))
+	if err != nil {
+		return err
+	}
 	loc, err := time.LoadLocation(env("TZ", "UTC"))
 	if err != nil {
 		return err
@@ -77,7 +82,7 @@ func run() error {
 	app := &App{
 		github: &GitHub{Endpoint: env("GITHUB_API", "https://api.github.com"), User: user, Token: env("GITHUB_BILLING_TOKEN", ""),
 			HTTP: &http.Client{Timeout: 30 * time.Second}},
-		interval: interval, path: path, included: included, loc: loc, state: state,
+		interval: interval, path: path, included: included, counted: counted, loc: loc, state: state,
 	}
 	app.tmpl = parseTemplates(app)
 
@@ -150,12 +155,13 @@ func (a *App) poll(ctx context.Context, now time.Time) (err error) {
 	if a.state.StartedAt.IsZero() {
 		a.state.StartedAt = now
 	}
+	baseline := a.state.SetPublic(public, now)
 	for month, items := range reports {
-		for _, c := range a.state.Record(month, items, now) {
+		for _, c := range a.state.Record(month, items, now, baseline) {
 			slog.Info("usage changed", "day", c.Day, "repo", c.Repo, "sku", c.SKU, "from", c.From, "to", c.To)
 		}
 	}
-	a.state.LastPoll, a.state.Public = now, public
+	a.state.LastPoll = now
 	return a.state.save(a.path)
 }
 
@@ -194,7 +200,7 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 		Changes            []Change
 		LastPoll, Started  time.Time
 		LastError, Refresh string
-	}{Summary: Summarize(month, a.state.Months[month], a.state.Public, a.included, now),
+	}{Summary: Summarize(month, a.state, a.counted, a.included, now),
 		LastPoll: a.state.LastPoll, Started: a.state.StartedAt, LastError: a.lastError, Refresh: strings.TrimSuffix(a.interval.String(), "0s")}
 	for m := range a.state.Months {
 		view.Months = append(view.Months, m)
