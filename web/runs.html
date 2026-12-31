@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runs - GitHub Actions Alarm</title>
+<link rel="stylesheet" href="/ds.css">
+</head>
+<body>
+<main class="page">
+  <h1 class="title">GitHub Actions Alarm</h1>
+  {{template "nav" "runs"}}
+  {{if and .Unreadable (not .One)}}<p class="notice" role="alert">The runs of {{len .Unreadable}} repositories cannot be read, for example {{index .Unreadable 0}}. The token needs access to them and the repository permission Actions: read. {{.Reason}}</p>{{end}}
+  {{with .One}}
+  <p class="meta"><a class="link" href="/runs">All workflows</a></p>
+  <section class="card">
+    <h2 class="heading">{{.Repo}}, {{.Name}}</h2>
+    <div class="facts">
+      <div><p class="fact">{{.Runs}}</p><p class="meta">runs in 60 days</p></div>
+      <div><p class="fact">{{seconds .Median}}</p><p class="meta">typical run</p></div>
+      <div><p class="fact">{{.Minutes}}</p><p class="meta">minutes billed</p></div>
+    </div>
+  </section>
+  <section class="card">
+    <h2 class="heading">Duration of every run</h2>
+    {{with $.Chart}}{{template "runchart" .}}{{end}}
+    <p class="meta">{{if .Trend}}Newer half {{seconds .Newer}}, older half {{seconds .Older}}: {{.TrendText}}.{{else}}Too few runs for a trend.{{end}} Longest: {{seconds .Longest}}. All jobs of a run are added up.</p>
+  </section>
+  <section class="card">
+    <h2 class="heading">Time since the previous run of the same day</h2>
+    <div class="scroll"><table class="table">
+      <tr><th>Gap</th><th class="n">Runs</th></tr>
+      {{range .Gaps}}<tr><td>{{.Label}}{{if .Count}}<span class="bar" style="width:{{.Share}}%"></span>{{end}}</td><td class="n">{{.Count}}</td></tr>{{end}}
+    </table></div>
+    {{if .MedianGap}}<p class="meta">Typical gap: {{seconds .MedianGap.Seconds}}</p>{{end}}
+  </section>
+  {{else}}
+  <section class="card">
+    <h2 class="heading">Workflows of the last 60 days</h2>
+    {{if .All}}<div class="scroll"><table class="table">
+      <tr><th>Workflow</th><th class="n">Typical run</th><th class="n">Billed</th></tr>
+      {{range .All}}<tr><td><a class="link" href="/runs?repo={{.Repo}}&amp;workflow={{.Name}}">{{.Repo}}</a><span class="sub">{{.Name}}, {{.Runs}} runs{{if .Close}}, {{num .ClosePercent}} % within 15 min of the one before{{end}}</span>{{if .Trend}}<span class="sub">{{.TrendText}}</span>{{end}}</td><td class="n">{{seconds .Median}}</td><td class="n">{{.Minutes}} min</td></tr>{{end}}
+    </table></div>{{else}}<p class="empty">No runs read yet.</p>{{end}}
+    <p class="meta">Billed counts every job as at least one minute. A macOS minute costs about ten times as much, that is not included here.</p>
+  </section>
+  {{end}}
+</main>
+<script src="/chart.js"></script>
+</body>
+</html>

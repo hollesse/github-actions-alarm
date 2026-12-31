@@ -16,3 +16,15 @@
       <ul class="chart-legend"><li><i class="key"></i>Used</li>{{if .Projection}}<li><i class="key projection"></i>At this pace</li>{{end}}<li><i class="key even"></i>Spread evenly</li></ul>
     </div>
 {{end}}
+{{define "runchart"}}    <div class="chart">
+      <p class="chart-readout">{{.Latest}}</p>
+      <div class="chart-plot">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Duration of every run, oldest on the left">
+          {{if .Trend}}<line class="chart-line" x1="0" x2="{{.SplitX}}" y1="{{.OlderY}}" y2="{{.OlderY}}"/>
+          <line class="chart-line" x1="{{.SplitX}}" x2="100" y1="{{.NewerY}}" y2="{{.NewerY}}"/>{{end}}
+        </svg>
+        {{range .Dots}}<span class="chart-point" style="left:{{.CX}}%;top:{{.Y}}%"></span><span class="chart-day" style="left:{{.X}}%;width:{{.W}}%" data-text="{{.Text}}"></span>{{end}}
+      </div>
+      <ul class="chart-legend"><li><i class="key point"></i>One run, oldest on the left</li>{{if .Trend}}<li><i class="key"></i>Typical duration of the older and the newer half</li>{{end}}</ul>
+    </div>
+{{end}}{{define "nav"}}<nav class="tabs" aria-label="Pages"><a class="tab" href="/"{{if eq . "usage"}} aria-current="page"{{end}}>Usage</a><a class="tab" href="/runs"{{if eq . "runs"}} aria-current="page"{{end}}>Runs</a></nav>{{end}}

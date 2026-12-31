@@ -9,6 +9,7 @@
 <body>
 <main class="page">
   <h1 class="title">GitHub Actions Alarm</h1>
+  {{template "nav" "usage"}}
   <p class="meta">Last successful poll: {{clock .LastPoll}}, every {{.Refresh}}</p>
   {{with .LastError}}<p class="notice" role="alert">{{.}}</p>{{end}}
   {{if gt (len .Months) 1}}<nav class="tabs" aria-label="Month">{{range .Months}}<a class="tab" href="/?month={{.}}"{{if eq . $.Month}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>{{end}}

@@ -32,6 +32,7 @@ type App struct {
 	counted  map[string]float64 // see parseCounted
 	loc      *time.Location
 	push     *Pushover
+	runs     *RunStore
 	outlier  float64 // US dollars of all repositories on one day
 	tmpl     *template.Template
 
@@ -93,6 +94,9 @@ func run() error {
 		interval: interval, path: path, included: included, counted: counted, loc: loc, state: state,
 	}
 	app.outlier = outlier
+	if app.runs, err = loadRuns(filepath.Join(filepath.Dir(path), "runs.json")); err != nil {
+		return fmt.Errorf("reading runs: %w", err)
+	}
 	app.push = &Pushover{Endpoint: env("PUSHOVER_API", "https://api.pushover.net/1/messages.json"), Token: env("PUSHOVER_TOKEN", ""),
 		User: env("PUSHOVER_USER", ""), Link: env("BASE_URL", ""), HTTP: &http.Client{Timeout: 15 * time.Second}}
 	app.tmpl = parseTemplates(app)
@@ -100,6 +104,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go app.loop(ctx)
+	go app.runsLoop(ctx)
 
 	srv := &http.Server{Addr: ":" + env("PORT", "8080"), Handler: app.routes(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
@@ -194,13 +199,16 @@ func (a *App) poll(ctx context.Context, now time.Time) (err error) {
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.index)
-	mux.HandleFunc("GET /design", func(w http.ResponseWriter, r *http.Request) { a.render(w, "design.html", sampleChart()) })
+	mux.HandleFunc("GET /design", func(w http.ResponseWriter, r *http.Request) {
+		a.render(w, "design.html", map[string]any{"Month": sampleChart(), "Runs": sampleRuns()})
+	})
 	for _, f := range []string{"ds.css", "chart.js"} {
 		mux.HandleFunc("GET /"+f, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-cache")
 			http.ServeFileFS(w, r, webFS, "web/"+f)
 		})
 	}
+	mux.HandleFunc("GET /runs", a.runsPage)
 	mux.HandleFunc("POST /test", func(w http.ResponseWriter, r *http.Request) {
 		err := errAlarmsOff
 		if a.push.Enabled() {
@@ -263,6 +271,30 @@ func (a *App) index(w http.ResponseWriter, r *http.Request) {
 	a.render(w, "index.html", view)
 }
 
+func (a *App) runsPage(w http.ResponseWriter, r *http.Request) {
+	var view struct {
+		All        []Workflow
+		One        *Workflow
+		Chart      *RunChart
+		Unreadable []string
+		Reason     string
+	}
+	view.Unreadable, view.Reason = a.runs.Unreadable()
+	view.All = a.runs.Workflows(a.loc)
+	if q := r.URL.Query(); q.Has("repo") {
+		for _, wf := range view.All {
+			if wf.Repo == q.Get("repo") && wf.Name == q.Get("workflow") {
+				view.One, view.Chart = &wf, wf.Chart(a.loc)
+			}
+		}
+		if view.One == nil {
+			http.NotFound(w, r)
+			return
+		}
+	}
+	a.render(w, "runs.html", view)
+}
+
 func (a *App) render(w http.ResponseWriter, name string, data any) {
 	var b bytes.Buffer
 	if err := a.tmpl.ExecuteTemplate(&b, name, data); err != nil {
@@ -280,8 +312,9 @@ func parseTemplates(a *App) *template.Template {
 
 func (a *App) funcs() template.FuncMap {
 	return template.FuncMap{
-		"num": func(f float64) string { return fmt.Sprintf("%.0f", f) },
-		"usd": usd,
+		"num":     func(f float64) string { return fmt.Sprintf("%.0f", f) },
+		"usd":     usd,
+		"seconds": seconds,
 		"clock": func(t time.Time) string {
 			if t.IsZero() {
 				return "never"

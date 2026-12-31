@@ -92,3 +92,12 @@ func sampleChart() *Chart {
 	return NewChart(Summary{Month: "2026-01", Included: 12, Used: 6, Projected: 14.9, Days: []DayRow{
 		{Day: "2026-01-02", Used: 1}, {Day: "2026-01-06", Used: 2.5}, {Day: "2026-01-12", Used: 2.5}}}, now)
 }
+
+func sampleRuns() *RunChart {
+	at := time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC)
+	var list []Run
+	for i := range 24 {
+		list = append(list, Run{Created: at.Add(time.Duration(i) * 20 * time.Minute), Seconds: float64(50 + i%5*4 + i/12*25), Minutes: 1 + i/12})
+	}
+	return describe("", "", list, time.UTC).Chart(time.UTC)
+}

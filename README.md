@@ -20,6 +20,8 @@ It warns you through [Pushover](https://pushover.net) before private repositorie
 - Counts in US dollars like GitHub does, so a macOS minute weighs more than a Linux minute.
 - Keeps usage of public repositories apart, because it is free. The report does not tell the two apart, so the app
   remembers for all usage whether the repository was public when it came in.
+- Shows for every workflow how often it ran, how closely runs of the same day follow each other, how long they take and
+  whether they get slower.
 - Records every change in the report with the time it was seen.
 
 ## Run it
@@ -35,7 +37,7 @@ The page has no login and shows the names of private repositories. Keep it insid
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `GITHUB_USER` | | Your GitHub account name |
-| `GITHUB_BILLING_TOKEN` | | Token that may read the billing usage of the account. If a permission is missing, the page names it. |
+| `GITHUB_BILLING_TOKEN` | | Fine-grained token with the account permission "Plan: read". For the page with the runs of private repositories, add access to them and the repository permission "Actions: read". If a permission is missing, the page names it. |
 | `INCLUDED_USD` | `12` | Included usage per month: 12 for GitHub Free, 18 for GitHub Pro |
 | `COUNTED_USD` | | Corrects repositories that became public before the app was installed: `2026-12/my-repo=3.38` counts the first $3.38 of that month. Separate several with commas. |
 | `PUSHOVER_TOKEN`, `PUSHOVER_USER` | | Application token and user key. Without them no alarms are sent. |

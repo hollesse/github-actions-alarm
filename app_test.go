@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -400,4 +401,113 @@ func TestOutlierLimit(t *testing.T) {
 	if daysLeft("2028-02-28") != 2 || daysLeft("2026-12-31") != 1 {
 		t.Error("days left")
 	}
+}
+
+func TestDescribe(t *testing.T) {
+	day := time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC)
+	var list []Run
+	add := func(after time.Duration, sec float64) {
+		at := day
+		if n := len(list); n > 0 {
+			at = list[n-1].Created.Add(after)
+		}
+		list = append(list, Run{Created: at, Seconds: sec, Minutes: 1})
+	}
+	for _, g := range []int{0, 3, 10, 20, 40} {
+		add(time.Duration(g)*time.Minute, 40)
+	}
+	add(24*time.Hour, 60) // the night is no gap
+	for _, g := range []int{4, 90, 2, 14} {
+		add(time.Duration(g)*time.Minute, 60)
+	}
+	w := describe("a", "build.yml", list, time.UTC)
+	var got []int
+	for _, g := range w.Gaps {
+		got = append(got, g.Count)
+	}
+	if fmt.Sprint(got) != "[3 2 1 1 1]" || w.Close != 5 || w.MedianGap != 12*time.Minute || w.ClosePercent() != 50 {
+		t.Fatalf("gaps %v, close %d, median %v", got, w.Close, w.MedianGap)
+	}
+	if w.Older != 40 || w.Newer != 60 || w.Trend != 1.5 || w.TrendText() != "1.5 times as long as before" || w.Median != 50 {
+		t.Fatalf("%+v", w)
+	}
+	if w := describe("a", "b", list[:9], time.UTC); w.Trend != 0 {
+		t.Fatal("trend from too few runs")
+	}
+}
+
+func TestSyncRuns(t *testing.T) {
+	now := time.Date(2026, 1, 20, 12, 0, 0, 0, time.UTC)
+	status, attempt, jobCalls := "in_progress", 1, 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/closed/"):
+			http.Error(w, `{"message":"Resource not accessible"}`, 403)
+		case strings.HasSuffix(r.URL.Path, "/jobs"):
+			jobCalls++
+			fmt.Fprint(w, `{"jobs":[
+				{"conclusion":"success","runner_name":"x","started_at":"2026-01-20T10:00:00Z","completed_at":"2026-01-20T10:01:01Z"},
+				{"conclusion":"failure","runner_name":"x","started_at":"2026-01-20T10:00:00Z","completed_at":"2026-01-20T10:00:20Z"},
+				{"conclusion":"skipped","runner_name":"","started_at":"2026-01-20T10:00:00Z","completed_at":"2026-01-20T10:00:00Z"},
+				{"conclusion":"failure","runner_name":"","started_at":"2026-01-20T10:00:00Z","completed_at":"2026-01-20T10:00:03Z"}]}`)
+		default:
+			fmt.Fprintf(w, `{"workflow_runs":[
+				{"id":2,"path":".github/workflows/ci.yml","status":"%s","run_attempt":%d,"created_at":"2026-01-20T10:00:00Z"},
+				{"id":1,"path":".github/workflows/ci.yml","status":"completed","run_attempt":1,"created_at":"2026-01-19T10:00:00Z"}]}`, status, attempt)
+		}
+	}))
+	defer srv.Close()
+	g := &GitHub{srv.URL, "me", "t", srv.Client()}
+	file := filepath.Join(t.TempDir(), "runs.json")
+	s, err := loadRuns(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sync := func() {
+		if err := s.Sync(context.Background(), g, []string{"closed", "open"}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sync()
+	if r := s.Runs["open"]; len(r) != 1 || r[0].Seconds != 81 || r[0].Minutes != 3 || r[0].Workflow != "ci.yml" {
+		t.Fatalf("%+v", r)
+	}
+	if repos, why := s.Unreadable(); len(repos) != 1 || repos[0] != "closed" || !strings.Contains(why, "403") {
+		t.Fatal(repos, why)
+	}
+	status = "completed"
+	sync()
+	sync()
+	if len(s.Runs["open"]) != 2 || jobCalls != 2 {
+		t.Fatalf("every run is read once: %d runs, %d calls", len(s.Runs["open"]), jobCalls)
+	}
+	attempt = 2
+	sync()
+	if len(s.Runs["open"]) != 2 || jobCalls != 3 {
+		t.Fatalf("a new attempt replaces the old one: %d runs, %d calls", len(s.Runs["open"]), jobCalls)
+	}
+	if again, err := loadRuns(file); err != nil || len(again.Runs["open"]) != 2 {
+		t.Fatal(again, err)
+	}
+	now = now.Add(61 * 24 * time.Hour)
+	s.Sync(context.Background(), g, nil, now)
+	if len(s.Runs["open"]) != 0 {
+		t.Fatal("old runs stay")
+	}
+
+	a := &App{loc: time.UTC, runs: again(t, file), state: &State{}}
+	a.tmpl = parseTemplates(a)
+	for p, want := range map[string]int{"/runs": 200, "/runs?repo=open&workflow=ci.yml": 200, "/runs?repo=nope&workflow=x": 404} {
+		w := httptest.NewRecorder()
+		a.routes().ServeHTTP(w, httptest.NewRequest("GET", p, nil))
+		if w.Code != want {
+			t.Errorf("%s: %d", p, w.Code)
+		}
+	}
+}
+
+func again(t *testing.T, file string) *RunStore {
+	s, _ := loadRuns(file)
+	s.Runs = map[string][]Run{"open": {{ID: 1, Workflow: "ci.yml", Created: time.Now(), Seconds: 81, Minutes: 3}}}
+	return s
 }
