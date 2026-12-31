@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design system</title>
+<link rel="stylesheet" href="/ds.css">
+</head>
+<body>
+<main class="page">
+  <h1 class="title">Design system</h1>
+  <p class="meta">Every part the app uses. Add new parts here first.</p>
+  <p class="notice">Notice: something needs attention.</p>
+  <nav class="tabs" aria-label="Example"><a class="tab" href="#" aria-current="page">Current tab</a><a class="tab" href="#">Tab</a></nav>
+  <section class="card">
+    <h2 class="heading">Card with figure and meter</h2>
+    <p class="figure">64 %</p>
+    <div class="meter"><span style="width:64%"></span></div>
+    <div class="meter over"><span style="width:100%"></span></div>
+    <p class="meta">Normal, and over the limit</p>
+  </section>
+  <section class="card">
+    <h2 class="heading">Table with bars, tag and second line</h2>
+    <div class="scroll"><table class="table">
+      <tr><th>Repository</th><th class="n">Minutes</th></tr>
+      <tr><td>private-app<span class="sub">Second line with details</span><span class="bar" style="width:100%"></span></td><td class="n">120</td></tr>
+      <tr><td>open-app <span class="tag">public</span><span class="bar free" style="width:40%"></span></td><td class="n">48</td></tr>
+    </table></div>
+  </section>
+  <section class="card"><h2 class="heading">Empty state</h2><p class="empty">Nothing to show yet.</p></section>
+</main>
+</body>
+</html>

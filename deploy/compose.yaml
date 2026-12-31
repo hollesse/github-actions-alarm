@@ -1,0 +1,25 @@
+# Deploy-Konfiguration für Doco-CD. Siehe deploy/README.md.
+services:
+  app:
+    image: ghcr.io/hollesse/github-actions-alarm:main
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Berlin
+      GITHUB_USER: hollesse
+      GITHUB_BILLING_TOKEN: ${GITHUB_BILLING_TOKEN}
+      POLL_INTERVAL: ${POLL_INTERVAL:-5m}
+      INCLUDED_USD: ${INCLUDED_USD:-12}
+    volumes:
+      - /DATA/AppData/homelab/apps/github-actions-alarm:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.github-actions-alarm.rule: Host(`github-actions-alarm.jtoepfer.de`)
+      traefik.http.services.github-actions-alarm.loadbalancer.server.port: "8080"
+    networks: [proxy]
+
+networks:
+  proxy:
+    external: true

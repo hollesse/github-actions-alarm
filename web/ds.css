@@ -1,0 +1,38 @@
+/* Design system. Every part used on a page is shown on /design first. */
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f5; --surface: #fff; --text: #1b211d; --muted: #5b665f; --line: #dde2dd;
+  --accent: #1f7a4d; --free: #8a9a90; --warn: #a33a1f; --warn-bg: #fbece7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #131714; --surface: #1b211d; --text: #e8ede9; --muted: #9daaa1; --line: #303832;
+    --accent: #55bd87; --free: #6d7b72; --warn: #f0937a; --warn-bg: #3a211a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+.page { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+.title { font-size: 1.4rem; margin: 0; }
+.meta { color: var(--muted); font-size: .875rem; margin: 4px 0 0; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
+.tab { color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; text-decoration: none; }
+.tab[aria-current] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin: 16px 0 0; }
+.heading { font-size: 1rem; margin: 0 0 8px; }
+.figure { font-size: 2.2rem; font-weight: 650; line-height: 1.1; margin: 0; font-variant-numeric: tabular-nums; }
+.meter { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; margin: 12px 0; }
+.meter > span { display: block; height: 100%; background: var(--accent); }
+.meter.over > span { background: var(--warn); }
+.notice { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 12px 16px; margin: 16px 0 0; overflow-wrap: anywhere; }
+.scroll { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.table th { text-align: left; color: var(--muted); font-size: .8rem; font-weight: 500; }
+.table th, .table td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.table tr:last-child td { border-bottom: 0; }
+.table .n { text-align: right; white-space: nowrap; }
+.bar { display: block; height: 4px; border-radius: 2px; background: var(--accent); min-width: 2px; margin-top: 4px; }
+.bar.free { background: var(--free); }
+.tag { color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; font-size: .75rem; }
+.sub { display: block; color: var(--muted); font-size: .8rem; }
+.empty { color: var(--muted); margin: 0; }

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitHub Actions Alarm</title>
+<link rel="stylesheet" href="/ds.css">
+</head>
+<body>
+<main class="page">
+  <h1 class="title">GitHub Actions Alarm</h1>
+  <p class="meta">Last successful poll: {{clock .LastPoll}}, every {{.Refresh}}</p>
+  {{with .LastError}}<p class="notice" role="alert">{{.}}</p>{{end}}
+  {{if gt (len .Months) 1}}<nav class="tabs" aria-label="Month">{{range .Months}}<a class="tab" href="/?month={{.}}"{{if eq . $.Month}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>{{end}}
+
+  <section class="card">
+    <h2 class="heading">Included usage in {{.Month}}</h2>
+    <p class="figure">{{num .Percent}} %</p>
+    <div class="meter{{if ge .Percent 100.0}} over{{end}}"><span style="width:{{.BarPercent}}%"></span></div>
+    <p class="meta">{{usd .Used}} of {{usd .Included}}, {{num .Minutes}} minutes in private repositories</p>
+    {{if .Projected}}<p class="meta">At this pace: {{usd .Projected}} by the end of the month</p>{{end}}
+    {{if .FreeMinutes}}<p class="meta">Not counted: {{num .FreeMinutes}} minutes in public repositories</p>{{end}}
+  </section>
+
+  <section class="card">
+    <h2 class="heading">Changes in GitHub's report</h2>
+    {{if .Changes}}<div class="scroll"><table class="table">
+      <tr><th>Seen</th><th>Usage</th><th class="n">Minutes</th></tr>
+      {{range .Changes}}<tr><td>{{clock .SeenAt}}</td><td>{{.Repo}}<span class="sub">{{.Day}}, {{.SKU}}</span></td><td class="n">{{num .From}} to {{num .To}}</td></tr>{{end}}
+    </table></div>{{else}}<p class="empty">Nothing has changed since {{clock .Started}}.</p>{{end}}
+  </section>
+
+  <section class="card">
+    <h2 class="heading">By repository</h2>
+    {{if .Repos}}<div class="scroll"><table class="table">
+      <tr><th>Repository</th><th class="n">Minutes</th><th class="n">Value</th><th class="n">Billed</th></tr>
+      {{range .Repos}}<tr><td>{{.Name}} {{if .Public}}<span class="tag">public</span>{{end}}<span class="bar{{if .Public}} free{{end}}" style="width:{{.Share}}%"></span></td><td class="n">{{num .Minutes}}</td><td class="n">{{usd .Gross}}</td><td class="n">{{usd .Net}}</td></tr>{{end}}
+    </table></div>{{else}}<p class="empty">No minutes reported for this month.</p>{{end}}
+  </section>
+
+  {{if .Days}}<section class="card">
+    <h2 class="heading">By day, private repositories</h2>
+    <div class="scroll"><table class="table">
+      <tr><th>Day (UTC)</th><th class="n">Value</th></tr>
+      {{range .Days}}<tr><td>{{.Day}}<span class="bar" style="width:{{.Share}}%"></span></td><td class="n">{{usd .Private}}</td></tr>{{end}}
+    </table></div>
+  </section>{{end}}
+</main>
+</body>
+</html>
