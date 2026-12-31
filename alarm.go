@@ -19,6 +19,12 @@ const (
 	paceRepeat     = 7 * 24 * time.Hour
 	silentAfter    = 6 * time.Hour
 
+	// A day is an outlier if it uses this many times its even share of what
+	// was left that morning, or this part of all that was left.
+	outlierShares = 2.5
+	outlierPart   = .5
+	outlierMinUSD = .1
+
 	// A rush is an emergency: at the speed of the last hours, the included
 	// usage would be gone within a day, with more than rushBlocked of the
 	// month left. Close to the end of the month it is a normal alarm.
@@ -79,12 +85,48 @@ func Alarms(s Summary, sent map[string]time.Time, outlierUSD float64, now time.T
 	// the report may be late, so yesterday still matters
 	yesterday := now.UTC().AddDate(0, 0, -1).Format(time.DateOnly)
 	for _, d := range s.Days {
-		if d.Used >= outlierUSD && d.Day >= yesterday {
-			add(d.Day+"|outlier", fmt.Sprintf("%s used on %s, that is %.0f %% of the month. Most of it: %s.",
-				usd(d.Used), d.Day, d.Used/s.Included*100, topRepos(s.RepoDays, d.Day)))
+		if d.Day >= yesterday && d.Used >= outlierLimit(s, d.Day, outlierUSD) {
+			add(d.Day+"|outlier", fmt.Sprintf("%s used on %s, that is %.0f %% of the month. Most of it: %s. %s",
+				usd(d.Used), d.Day, d.Used/s.Included*100, topRepos(s.RepoDays, d.Day), leftText(s, now)))
 		}
 	}
 	return out, settled
+}
+
+// outlierLimit is the usage from which on a day is an outlier: the fixed
+// amount, or less if little is left for the rest of the month.
+func outlierLimit(s Summary, day string, fixed float64) float64 {
+	left := s.Included
+	for _, d := range s.Days {
+		if d.Day < day {
+			left -= d.Used
+		}
+	}
+	days := daysLeft(day)
+	if left <= 0 || days < 2 { // used up already, or nothing left to save it for
+		return fixed
+	}
+	return min(fixed, max(outlierMinUSD, left*min(outlierShares/float64(days), outlierPart)))
+}
+
+// daysLeft counts the days until the end of the month, including the given one.
+func daysLeft(day string) int {
+	t, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return 0
+	}
+	return time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day() - t.Day() + 1
+}
+
+func leftText(s Summary, now time.Time) string {
+	if s.LimitReached {
+		return "Nothing is left."
+	}
+	left, days := s.Included-s.Used, daysLeft(now.UTC().Format(time.DateOnly))
+	if days < 2 {
+		return fmt.Sprintf("%s left for the last day of the month.", usd(left))
+	}
+	return fmt.Sprintf("%s left for %d days, that is %s a day.", usd(left), days, usd(left/float64(days)))
 }
 
 // topRepos names the three repositories that used most on a day.

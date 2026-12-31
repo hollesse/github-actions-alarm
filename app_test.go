@@ -372,7 +372,32 @@ func TestOutlierAddsUpRepositories(t *testing.T) {
 		item(day, "a", "Linux", .3, 1), item(day, "b", "Linux", .4, 1), item(day, "b", "macOS", .1, 1),
 		item(day, "c", "Linux", .1, 1), item(day, "d", "Linux", .2, 1), item("2026-01-09", "a", "Linux", 2, 1)}}}
 	out, _ := Alarms(Summarize("2026-01", st, nil, 12, now), nil, 1, now)
-	if len(out) != 1 || !strings.HasPrefix(out[0].Text, "$1.10 used on 2026-01-11") || !strings.HasSuffix(out[0].Text, "Most of it: b $0.50, a $0.30, d $0.20.") {
+	if len(out) != 1 || !strings.HasPrefix(out[0].Text, "$1.10 used on 2026-01-11") || !strings.HasSuffix(out[0].Text, "Most of it: b $0.50, a $0.30, d $0.20. $8.90 left for 21 days, that is $0.42 a day.") {
 		t.Fatalf("%+v", out)
+	}
+}
+
+func TestOutlierLimit(t *testing.T) {
+	limit := func(before float64, day string) float64 {
+		return round(outlierLimit(Summary{Included: 12, Days: []DayRow{{Day: day, Used: 5}, {Day: "2026-01-01", Used: before}}}, day, 1))
+	}
+	for _, c := range []struct {
+		before float64
+		day    string
+		want   float64
+	}{
+		{2, "2026-01-12", 1},       // plenty left, the fixed amount applies
+		{10.5, "2026-01-22", .375}, // 1.50 for 10 days, 2.5 times 0.15
+		{11, "2026-01-30", .5},     // half of the last dollar
+		{11.9, "2026-01-12", .1},   // not below the minimum
+		{11, "2026-01-31", 1},      // the last day may use what is left
+		{12, "2026-01-12", 1},      // used up, other alarms cover that
+	} {
+		if got := limit(c.before, c.day); got != c.want {
+			t.Errorf("%v used before %s: %v, want %v", c.before, c.day, got, c.want)
+		}
+	}
+	if daysLeft("2028-02-28") != 2 || daysLeft("2026-12-31") != 1 {
+		t.Error("days left")
 	}
 }
