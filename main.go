@@ -202,7 +202,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /design", func(w http.ResponseWriter, r *http.Request) {
 		a.render(w, "design.html", map[string]any{"Month": sampleChart(), "Runs": sampleRuns()})
 	})
-	for _, f := range []string{"ds.css", "chart.js"} {
+	for _, f := range []string{"ds.css", "chart.js", "icon.svg"} {
 		mux.HandleFunc("GET /"+f, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-cache")
 			http.ServeFileFS(w, r, webFS, "web/"+f)

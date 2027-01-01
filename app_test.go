@@ -161,7 +161,7 @@ func TestPollAndPage(t *testing.T) {
 	if err := a.poll(context.Background(), now); err == nil || !strings.Contains(err.Error(), "plan=read") {
 		t.Fatalf("error should name the permission: %v", err)
 	}
-	for _, p := range []string{"/?month=2026-12", "/design", "/ds.css", "/chart.js", "/healthz", "/api/state"} {
+	for _, p := range []string{"/?month=2026-12", "/design", "/ds.css", "/chart.js", "/icon.svg", "/healthz", "/api/state"} {
 		w := httptest.NewRecorder()
 		a.routes().ServeHTTP(w, httptest.NewRequest("GET", p, nil))
 		if w.Code != 200 || strings.Contains(w.Body.String(), "secret") {

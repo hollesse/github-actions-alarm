@@ -21,6 +21,9 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 128m
     labels:
+      zimadeploy.dashboard: "true"
+      zimadeploy.dashboard.name: "Actions-Alarm"
+      zimadeploy.dashboard.icon: "/icon.svg"
       traefik.enable: "true"
       traefik.http.routers.github-actions-alarm.rule: Host(`github-actions-alarm.jtoepfer.de`)
       traefik.http.services.github-actions-alarm.loadbalancer.server.port: "8080"
